@@ -26,8 +26,10 @@ app.get('/', (req, res) => {
 // Register
 app.post('/api/auth/register', async (req, res) => {
   const { nama, email, password } = req.body;
+  const cleanEmail = email ? email.trim().toLowerCase() : '';
+  const cleanNama = nama ? nama.trim() : '';
 
-  if (!nama || !email || !password) {
+  if (!cleanNama || !cleanEmail || !password) {
     return res.status(400).json({
       success: false,
       message: 'Nama, email, dan password wajib diisi.',
@@ -35,7 +37,7 @@ app.post('/api/auth/register', async (req, res) => {
   }
 
   try {
-    const [existing] = await db.query('SELECT id FROM users WHERE email = ?', [email]);
+    const [existing] = await db.query('SELECT id FROM users WHERE email = ?', [cleanEmail]);
     if (existing.length > 0) {
       return res.status(409).json({
         success: false,
@@ -46,7 +48,7 @@ app.post('/api/auth/register', async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
     const [result] = await db.query(
       'INSERT INTO users (nama, email, password) VALUES (?, ?, ?)',
-      [nama, email, hashedPassword]
+      [cleanNama, cleanEmail, hashedPassword]
     );
 
     return res.status(201).json({
@@ -54,11 +56,17 @@ app.post('/api/auth/register', async (req, res) => {
       message: 'Registrasi berhasil.',
       data: {
         id: result.insertId,
-        nama,
-        email,
+        nama: cleanNama,
+        email: cleanEmail,
       },
     });
   } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({
+        success: false,
+        message: 'Email sudah terdaftar.',
+      });
+    }
     console.error(err);
     return res.status(500).json({ success: false, message: 'Terjadi kesalahan server.' });
   }
@@ -67,8 +75,9 @@ app.post('/api/auth/register', async (req, res) => {
 // Login
 app.post('/api/auth/login', async (req, res) => {
   const { email, password } = req.body;
+  const cleanEmail = email ? email.trim().toLowerCase() : '';
 
-  if (!email || !password) {
+  if (!cleanEmail || !password) {
     return res.status(400).json({
       success: false,
       message: 'Email dan password wajib diisi.',
@@ -76,7 +85,7 @@ app.post('/api/auth/login', async (req, res) => {
   }
 
   try {
-    const [rows] = await db.query('SELECT * FROM users WHERE email = ?', [email]);
+    const [rows] = await db.query('SELECT * FROM users WHERE email = ?', [cleanEmail]);
     if (rows.length === 0) {
       return res.status(401).json({
         success: false,
@@ -133,16 +142,17 @@ app.get('/api/todos', authMiddleware, async (req, res) => {
 
 // Tambah todo baru
 app.post('/api/todos', authMiddleware, async (req, res) => {
-  const { judul, deskripsi } = req.body;
+  const { judul, deskripsi, tanggal } = req.body;
+  const cleanJudul = judul ? judul.trim() : '';
 
-  if (!judul) {
+  if (!cleanJudul) {
     return res.status(400).json({ success: false, message: 'Judul wajib diisi.' });
   }
 
   try {
     const [result] = await db.query(
-      'INSERT INTO todos (user_id, judul, deskripsi) VALUES (?, ?, ?)',
-      [req.user.id, judul, deskripsi || null]
+      'INSERT INTO todos (user_id, judul, deskripsi, tanggal) VALUES (?, ?, ?, ?)',
+      [req.user.id, cleanJudul, deskripsi || null, tanggal || null]
     );
 
     const [rows] = await db.query('SELECT * FROM todos WHERE id = ?', [result.insertId]);
@@ -157,10 +167,10 @@ app.post('/api/todos', authMiddleware, async (req, res) => {
   }
 });
 
-// Update todo (judul, deskripsi, atau status is_done)
+// Update todo (judul, deskripsi, tanggal, atau status is_done)
 app.put('/api/todos/:id', authMiddleware, async (req, res) => {
   const { id } = req.params;
-  const { judul, deskripsi, is_done } = req.body;
+  const { judul, deskripsi, tanggal, is_done } = req.body;
 
   try {
     const [existing] = await db.query(
@@ -175,11 +185,12 @@ app.put('/api/todos/:id', authMiddleware, async (req, res) => {
     const current = existing[0];
     const nextJudul = judul !== undefined ? judul : current.judul;
     const nextDeskripsi = deskripsi !== undefined ? deskripsi : current.deskripsi;
+    const nextTanggal = tanggal !== undefined ? (tanggal || null) : current.tanggal;
     const nextIsDone = is_done !== undefined ? Boolean(is_done) : Boolean(current.is_done);
 
     await db.query(
-      'UPDATE todos SET judul = ?, deskripsi = ?, is_done = ? WHERE id = ? AND user_id = ?',
-      [nextJudul, nextDeskripsi, nextIsDone, id, req.user.id]
+      'UPDATE todos SET judul = ?, deskripsi = ?, tanggal = ?, is_done = ? WHERE id = ? AND user_id = ?',
+      [nextJudul, nextDeskripsi, nextTanggal, nextIsDone, id, req.user.id]
     );
 
     const [updated] = await db.query('SELECT * FROM todos WHERE id = ?', [id]);
