@@ -13,6 +13,16 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+const ALLOWED_STATUS = [
+  'belum_dikerjakan',
+  'sedang_dikerjakan',
+  'selesai_dikerjakan',
+];
+
+function normalizeStatus(status, fallback = 'belum_dikerjakan') {
+  return ALLOWED_STATUS.includes(status) ? status : fallback;
+}
+
 // Swagger UI
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
@@ -22,6 +32,40 @@ app.get('/', (req, res) => {
 });
 
 // ==================== AUTH ====================
+
+// Hapus akun user yang sedang login
+app.delete('/api/auth/me', authMiddleware, async (req, res) => {
+  const userId = req.user.id;
+  const conn = await db.getConnection();
+
+  try {
+    await conn.beginTransaction();
+    await conn.query('DELETE FROM todos WHERE user_id = ?', [userId]);
+    const [result] = await conn.query('DELETE FROM users WHERE id = ?', [userId]);
+    await conn.commit();
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Akun tidak ditemukan.',
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Akun berhasil dihapus.',
+    });
+  } catch (err) {
+    await conn.rollback();
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal menghapus akun.',
+    });
+  } finally {
+    conn.release();
+  }
+});
 
 // Register
 app.post('/api/auth/register', async (req, res) => {
@@ -142,17 +186,43 @@ app.get('/api/todos', authMiddleware, async (req, res) => {
 
 // Tambah todo baru
 app.post('/api/todos', authMiddleware, async (req, res) => {
-  const { judul, deskripsi, tanggal } = req.body;
+  const {
+    judul,
+    deskripsi,
+    status,
+    tanggal_mulai,
+    tanggal_selesai,
+    jam_mulai,
+    jam_selesai,
+    is_done,
+  } = req.body;
   const cleanJudul = judul ? judul.trim() : '';
 
   if (!cleanJudul) {
     return res.status(400).json({ success: false, message: 'Judul wajib diisi.' });
   }
 
+  const nextStatus = normalizeStatus(status, 'belum_dikerjakan');
+  const nextIsDone = is_done !== undefined
+    ? Boolean(is_done)
+    : nextStatus === 'selesai_dikerjakan';
+
   try {
     const [result] = await db.query(
-      'INSERT INTO todos (user_id, judul, deskripsi, tanggal) VALUES (?, ?, ?, ?)',
-      [req.user.id, cleanJudul, deskripsi || null, tanggal || null]
+      `INSERT INTO todos
+        (user_id, judul, deskripsi, is_done, status, tanggal_mulai, tanggal_selesai, jam_mulai, jam_selesai)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        req.user.id,
+        cleanJudul,
+        deskripsi || null,
+        nextIsDone,
+        nextStatus,
+        tanggal_mulai || null,
+        tanggal_selesai || null,
+        jam_mulai || null,
+        jam_selesai || null,
+      ]
     );
 
     const [rows] = await db.query('SELECT * FROM todos WHERE id = ?', [result.insertId]);
@@ -167,10 +237,19 @@ app.post('/api/todos', authMiddleware, async (req, res) => {
   }
 });
 
-// Update todo (judul, deskripsi, tanggal, atau status is_done)
+// Update todo (judul, deskripsi, status, tanggal_mulai, tanggal_selesai, jam_mulai, jam_selesai, atau is_done)
 app.put('/api/todos/:id', authMiddleware, async (req, res) => {
   const { id } = req.params;
-  const { judul, deskripsi, tanggal, is_done } = req.body;
+  const {
+    judul,
+    deskripsi,
+    is_done,
+    status,
+    tanggal_mulai,
+    tanggal_selesai,
+    jam_mulai,
+    jam_selesai,
+  } = req.body;
 
   try {
     const [existing] = await db.query(
@@ -185,12 +264,42 @@ app.put('/api/todos/:id', authMiddleware, async (req, res) => {
     const current = existing[0];
     const nextJudul = judul !== undefined ? judul : current.judul;
     const nextDeskripsi = deskripsi !== undefined ? deskripsi : current.deskripsi;
-    const nextTanggal = tanggal !== undefined ? (tanggal || null) : current.tanggal;
-    const nextIsDone = is_done !== undefined ? Boolean(is_done) : Boolean(current.is_done);
+    const nextStatus = status !== undefined
+      ? normalizeStatus(status, current.status || 'belum_dikerjakan')
+      : (current.status || 'belum_dikerjakan');
+    const nextTanggalMulai = tanggal_mulai !== undefined
+      ? (tanggal_mulai || null)
+      : current.tanggal_mulai;
+    const nextTanggalSelesai = tanggal_selesai !== undefined
+      ? (tanggal_selesai || null)
+      : current.tanggal_selesai;
+    const nextJamMulai = jam_mulai !== undefined
+      ? (jam_mulai || null)
+      : current.jam_mulai;
+    const nextJamSelesai = jam_selesai !== undefined
+      ? (jam_selesai || null)
+      : current.jam_selesai;
+    const nextIsDone = is_done !== undefined
+      ? Boolean(is_done)
+      : nextStatus === 'selesai_dikerjakan';
 
     await db.query(
-      'UPDATE todos SET judul = ?, deskripsi = ?, tanggal = ?, is_done = ? WHERE id = ? AND user_id = ?',
-      [nextJudul, nextDeskripsi, nextTanggal, nextIsDone, id, req.user.id]
+      `UPDATE todos
+       SET judul = ?, deskripsi = ?, is_done = ?, status = ?,
+           tanggal_mulai = ?, tanggal_selesai = ?, jam_mulai = ?, jam_selesai = ?
+       WHERE id = ? AND user_id = ?`,
+      [
+        nextJudul,
+        nextDeskripsi,
+        nextIsDone,
+        nextStatus,
+        nextTanggalMulai,
+        nextTanggalSelesai,
+        nextJamMulai,
+        nextJamSelesai,
+        id,
+        req.user.id,
+      ]
     );
 
     const [updated] = await db.query('SELECT * FROM todos WHERE id = ?', [id]);

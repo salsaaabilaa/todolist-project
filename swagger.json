@@ -94,7 +94,39 @@
                 "required": ["judul"],
                 "properties": {
                   "judul": { "type": "string", "example": "Kerjain tugas Flutter" },
-                  "deskripsi": { "type": "string", "example": "Hubungkan halaman login ke API" }
+                  "deskripsi": { "type": "string", "nullable": true, "example": "Hubungkan halaman login ke API" },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "belum_dikerjakan",
+                      "sedang_dikerjakan",
+                      "selesai_dikerjakan"
+                    ],
+                    "default": "belum_dikerjakan",
+                    "example": "belum_dikerjakan"
+                  },
+                  "tanggal_mulai": {
+                    "type": "string",
+                    "format": "date",
+                    "nullable": true,
+                    "example": "2026-12-08"
+                  },
+                  "tanggal_selesai": {
+                    "type": "string",
+                    "format": "date",
+                    "nullable": true,
+                    "example": "2026-12-10"
+                  },
+                  "jam_mulai": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "08:00"
+                  },
+                  "jam_selesai": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "10:00"
+                  }
                 }
               }
             }
@@ -125,8 +157,39 @@
                 "type": "object",
                 "properties": {
                   "judul": { "type": "string", "example": "Kerjain tugas Flutter (revisi)" },
-                  "deskripsi": { "type": "string", "example": "Selesaikan CRUD todo" },
-                  "is_done": { "type": "boolean", "example": true }
+                  "deskripsi": { "type": "string", "nullable": true, "example": "Selesaikan CRUD todo" },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "belum_dikerjakan",
+                      "sedang_dikerjakan",
+                      "selesai_dikerjakan"
+                    ],
+                    "example": "sedang_dikerjakan"
+                  },
+                  "tanggal_mulai": {
+                    "type": "string",
+                    "format": "date",
+                    "nullable": true,
+                    "example": "2026-12-08"
+                  },
+                  "tanggal_selesai": {
+                    "type": "string",
+                    "format": "date",
+                    "nullable": true,
+                    "example": "2026-12-10"
+                  },
+                  "jam_mulai": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "08:00"
+                  },
+                  "jam_selesai": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "10:00"
+                  },
+                  "is_done": { "type": "boolean", "example": false }
                 }
               }
             }
