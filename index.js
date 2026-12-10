@@ -13,6 +13,38 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+const multer = require('multer');
+const fs = require('fs');
+const path = require('path');
+
+const uploadDir = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+app.use('/uploads', express.static(uploadDir));
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, uploadDir),
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const uniqueName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+    cb(null, uniqueName);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // maks 5 MB
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Hanya file gambar yang diperbolehkan.'));
+    }
+  },
+});
+
 const ALLOWED_STATUS = [
   'belum_dikerjakan',
   'sedang_dikerjakan',
@@ -185,7 +217,7 @@ app.get('/api/todos', authMiddleware, async (req, res) => {
 });
 
 // Tambah todo baru
-app.post('/api/todos', authMiddleware, async (req, res) => {
+app.post('/api/todos', authMiddleware, upload.single('foto'), async (req, res) => {
   const {
     judul,
     deskripsi,
@@ -204,14 +236,15 @@ app.post('/api/todos', authMiddleware, async (req, res) => {
 
   const nextStatus = normalizeStatus(status, 'belum_dikerjakan');
   const nextIsDone = is_done !== undefined
-    ? Boolean(is_done)
+    ? (is_done === true || is_done === 'true' || is_done === 1 || is_done === '1')
     : nextStatus === 'selesai_dikerjakan';
+  const fotoPath = req.file ? `/uploads/${req.file.filename}` : null;
 
   try {
     const [result] = await db.query(
       `INSERT INTO todos
-        (user_id, judul, deskripsi, is_done, status, tanggal_mulai, tanggal_selesai, jam_mulai, jam_selesai)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (user_id, judul, deskripsi, is_done, status, tanggal_mulai, tanggal_selesai, jam_mulai, jam_selesai, foto)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
         cleanJudul,
@@ -222,6 +255,7 @@ app.post('/api/todos', authMiddleware, async (req, res) => {
         tanggal_selesai || null,
         jam_mulai || null,
         jam_selesai || null,
+        fotoPath,
       ]
     );
 
