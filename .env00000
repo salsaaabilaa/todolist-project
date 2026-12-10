@@ -1,6 +1,0 @@
-PORT=3000
-DB_HOST=localhost
-DB_USER=tiara
-DB_PASSWORD=password123
-DB_NAME=db_todolist
-JWT_SECRET=ganti_dengan_secret_key
