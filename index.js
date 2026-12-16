@@ -10,7 +10,25 @@ const authMiddleware = require('./middleware');
 const swaggerDocument = require('./swagger.json');
 
 const app = express();
-app.use(cors());
+
+const allowedOrigins = [
+  'https://todolist-fe-nine.vercel.app',
+  'http://localhost:3000',
+  'http://localhost:5173',
+];
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Origin tidak diizinkan oleh CORS'));
+    },
+    credentials: true,
+  })
+);
+
 app.use(express.json());
 
 const multer = require('multer');
