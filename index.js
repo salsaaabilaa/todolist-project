@@ -129,8 +129,34 @@ async function syncTodoHeaderFromMateri(conn, todoId) {
   }
 }
 
-// Swagger UI
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+// Swagger UI (paksa servers Railway di urutan pertama)
+const productionUrl = process.env.RAILWAY_PUBLIC_DOMAIN
+  ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
+  : 'https://todolist-project-production.up.railway.app';
+
+const swaggerSpec = {
+  ...swaggerDocument,
+  servers: [
+    {
+      url: productionUrl,
+      description: 'Production (Railway)',
+    },
+    {
+      url: 'http://localhost:3000',
+      description: 'Local Development',
+    },
+  ],
+};
+
+app.use(
+  '/api-docs',
+  swaggerUi.serve,
+  swaggerUi.setup(swaggerSpec, {
+    swaggerOptions: {
+      persistAuthorization: true,
+    },
+  })
+);
 
 // Cek server hidup
 app.get('/', (req, res) => {
@@ -515,10 +541,9 @@ app.put('/api/todos/:id', authMiddleware, async (req, res) => {
     );
 
     const [updated] = await db.query('SELECT * FROM todos WHERE id = ?', [id]);
-    const [materiRows] = await db.query(
-      'SELECT * FROM todo_materi WHERE todo_id = ? ORDER BY urutan ASC, id ASC',
-      [id]
-    );
+    const [materiRows] = await conn.query
+      ? await db.query('SELECT * FROM todo_materi WHERE todo_id = ? ORDER BY urutan ASC, id ASC', [id])
+      : [];
 
     return res.json({
       success: true,
@@ -709,7 +734,11 @@ app.delete('/api/todos/:todoId/materi/:materiId', authMiddleware, async (req, re
 });
 
 const PORT = process.env.PORT || 3000;
+const PUBLIC_URL = process.env.RAILWAY_PUBLIC_DOMAIN
+  ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
+  : `http://localhost:${PORT}`;
+
 app.listen(PORT, () => {
-  console.log(`Server berjalan di http://localhost:${PORT}`);
-  console.log(`Swagger UI tersedia di http://localhost:${PORT}/api-docs`);
+  console.log(`Server berjalan di port ${PORT} (${PUBLIC_URL})`);
+  console.log(`Swagger UI tersedia di ${PUBLIC_URL}/api-docs`);
 });
